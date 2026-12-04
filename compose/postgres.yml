@@ -1,0 +1,53 @@
+# Shared PostgreSQL 16 for all Krioza instances (Odoo 20 needs PostgreSQL >= 16).
+# Not published on any host port: only containers on the "krioza" network reach it.
+# Start: docker compose -f compose/postgres.yml --env-file /srv/krioza/postgres.env up -d
+name: krioza-postgres
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: krioza-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-krioza_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /srv/krioza/postgres.env}
+      POSTGRES_DB: postgres
+    # Starting values for KVM 4 (see hosting plan); tune after measuring.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=6GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - max_connections=150
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_min_duration_statement=1000
+    shm_size: 1g
+    mem_limit: 3g
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - krioza
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+volumes:
+  pgdata:
+    name: krioza-pgdata
+
+networks:
+  krioza:
+    external: true
