@@ -1,0 +1,8 @@
+# never commit secrets or generated files
+*.env
+!*.env.example
+odoo.conf.generated
+image/addons/
+backups/
+*.dump
+*.tgz
