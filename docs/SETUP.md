@@ -63,17 +63,12 @@ Check: `dig +short demo.krioza.com` returns the server IP.
 ## 5. First instances
 ```bash
 echo "you@example.com" | sudo tee /srv/krioza/letsencrypt-email   # for certificate expiry mails
-sudo scripts/add-instance.sh demo "demo.krioza.com"
-sudo scripts/add-instance.sh site "krioza.com www.krioza.com"
+sudo scripts/new-customer.sh shop1 "shop1.krioza.com" --theme fashion
 ```
-Then install modules (see NEW-MERCHANT.md) and open https://demo.krioza.com.
+See NEW-MERCHANT.md (customers, modules, the demo).
 
 ## 6. Backups and monitoring
-```bash
-echo '15 3 * * * root /opt/krioza-server/scripts/backup.sh >> /var/log/krioza-backup.log 2>&1' | sudo tee /etc/cron.d/krioza-backup
-sudo scripts/backup.sh      # test once
-```
-Cloudflare R2: `sudo rclone config` → new remote named `r2`, type S3,
-provider Cloudflare, with an R2 API token limited to the backup bucket.
+Nightly encrypted off-site backups: docs/BACKUPS.md (bucket, `setup-offsite.sh`,
+`install-backup-cron.sh`, restore, disaster recovery).
 External uptime check (UptimeRobot / Uptime Kuma elsewhere) on
 `https://<domain>/web/health`.

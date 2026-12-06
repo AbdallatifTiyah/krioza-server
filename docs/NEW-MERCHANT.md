@@ -1,56 +1,71 @@
-# Instances: add, update, restore
+# Customers: add, update a module, roll back, restore
 
-Module steps follow `DEPLOY_CUSTOMER.md` in krioza-odoo-themes; only the way
-commands are run differs (`scripts/odoo-run.sh <name> ...` instead of odoo-bin).
+Layout (Arabic guide #2, "every customer in its own folder"): every customer
+runs the **official Odoo image**; their Krioza code lives in
+`/srv/krioza/customers/<name>/addons/` (mounted read-only in the container).
+No code is shared between customers. GitHub keeps the master copies; the
+server keeps them in `/opt/krioza-src/{k-themes,k-api}` (copied from the laptop,
+the server has no GitHub access).
 
-## Add a merchant
-1. DNS: the merchant's domain (or `shop1.krioza.com`) → A record to the server.
-2. Create the instance:
-   ```bash
-   sudo scripts/add-instance.sh shop1 "shop1.krioza.com"
-   ```
-3. Install modules (same order as DEPLOY_CUSTOMER.md section 1):
-   ```bash
-   sudo scripts/odoo-run.sh shop1 -i website_sale,delivery,payment_custom --load-language=ar_001
-   sudo scripts/odoo-run.sh shop1 -i krioza_ps_setup,krioza_ps_features,krioza_website_base,theme_krioza_fashion
-   sudo scripts/odoo-run.sh shop1 -i krioza_merchant_api          # mobile app
-   ```
-   Never install `krioza_demo_data` or `krioza_merchant_demo` on a merchant.
-4. Apply the theme (DEPLOY_CUSTOMER.md section 3), in the Odoo shell:
-   ```bash
-   sudo scripts/odoo-run.sh shop1 shell
-   ```
-5. Set the website domain in Odoo (Website → Settings) to the merchant's domain.
-
-Capacity rule (hosting plan): KVM 4 = site + demo + 3 to 5 small merchants.
-Before the 6th, decide on KVM 8 or a second server.
-
-## The demo
-`krioza_demo` locally has 4 websites (fashion, street, beauty, market), each on
-its own domain. On the server give the demo instance all its domains:
-```bash
-sudo scripts/add-instance.sh demo "demo.krioza.com fashion.krioza.com street.krioza.com beauty.krioza.com market.krioza.com"
 ```
-Run `tools/clean_demo.sh` logic before showing it. Never upload the local `Krioza` database.
-
-## Update (new addon code)
-```bash
-cd /opt/krioza-server && sudo git pull
-sudo scripts/build-image.sh
-sudo scripts/update-instance.sh shop1 krioza-odoo:<new tag>
+/srv/krioza/customers/<name>/
+  addons/        the customer's modules (you: krioza, read/write; Odoo: read only)
+  old-addons/    previous versions, kept for roll-back
+  VERSIONS.md    one line per change (the scripts write it)
+  backups/       root only
+  odoo.conf      root only (passwords)
+  instance.env compose.yml
+~krioza/incoming/<name>/   uploads land here first (scp / WinSCP)
 ```
-After a theme upgrade, re-apply the theme (homepages go back to default
-otherwise), then visit the main pages once to warm the asset cache.
 
-## Restore a backup
+## Add a customer
+1. DNS: the customer's domain → A record to the server.
+2. One command (instance, modules, theme applied, random admin password printed):
+   ```bash
+   sudo scripts/new-customer.sh shop1 "shop1.krioza.com" --theme fashion          # website only
+   sudo scripts/new-customer.sh shop2 "shop2.com www.shop2.com" --theme market --app --stock
+   ```
+   Options: `--app` (merchant app module), `--stock`, `--size-guide`, `--no-https` (DNS not ready).
+   Never put `krioza_demo_data` or `krioza_merchant_demo` at a real customer.
+3. The rest by hand, DEPLOY_CUSTOMER.md sections 2 and 4-9 (company, logo, products, delivery, pages, test order).
+
+Capacity rule (hosting plan): KVM 4 = site + demo + 3 to 5 small customers.
+
+## Update one module at one customer
 ```bash
-B=/srv/krioza/backups/<date>
-cd /opt/krioza-server && source scripts/lib.sh
-dc shop1 stop
-. /srv/krioza/postgres.env
-docker exec -i krioza-postgres pg_restore -U "$POSTGRES_USER" -d shop1 --clean --if-exists --no-owner --role=odoo_shop1 < $B/shop1.dump
-docker run --rm --user root --entrypoint sh -v odoo-shop1-data:/var/lib/odoo -v $B:/in $(grep ^KRIOZA_IMAGE= /srv/krioza/instances/shop1/instance.env | cut -d= -f2) \
-  -c 'rm -rf /var/lib/odoo/filestore/shop1 && tar -xzf /in/shop1-filestore.tgz -C /var/lib/odoo && chown -R odoo:odoo /var/lib/odoo/filestore'
-dc shop1 up -d
+# laptop:  scp -r krioza_merchant_api krioza:incoming/shop1/
+sudo scripts/update-module.sh shop1 krioza_merchant_api --note "QR sign-in"
 ```
-Test a restore into a throw-away instance once a month.
+Backup → old code to `old-addons/` → new code → `odoo -u` → line in VERSIONS.md.
+If the upgrade fails, the old code goes back by itself and the restore command is printed.
+New module for this customer: add `--install`. Customer-only changes go in a
+module `krioza_c_<name>_custom` that inherits the theme (guide #2, section 10).
+
+**Roll back** to the previous version:
+```bash
+ls /srv/krioza/customers/shop1/old-addons/
+sudo scripts/update-module.sh shop1 krioza_merchant_api --from /srv/krioza/customers/shop1/old-addons/krioza_merchant_api-20261206-103000
+```
+If the data must go back too: `sudo scripts/restore.sh shop1 <stamp of the backup taken just before>`.
+
+**Same theme fix for every customer that uses it**: loop over `customers/*/addons/<theme>` and run `update-module.sh` for each, checking each site before the next (guide #2, section 10).
+
+## Odoo itself (new official image)
+Change `ODOO_TAG` in `image/Dockerfile`, then per customer:
+`sudo scripts/update-instance.sh shop1 odoo:20.0-<date>` (backup + switch + upgrade of the Krioza modules).
+
+## The demo: move it to the new layout (once)
+```bash
+sudo scripts/migrate-to-customers.sh demo --check   # shows what will happen
+sudo scripts/migrate-to-customers.sh demo
+```
+Takes a backup, copies the code out of the image the demo runs today (exactly the same code),
+starts the demo from `customers/demo/` on the official image, checks it, and rolls back by itself if it
+does not come up. The database is not touched. About 1 minute of downtime. Tested on a copy: shop,
+theme CSS, merchant API login all worked after the move.
+
+## Backups and restore
+See docs/BACKUPS.md.
+
+## Remove an instance
+`sudo scripts/remove-instance.sh <name>` (final backup kept in `/srv/krioza/removed/`).
