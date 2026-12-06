@@ -10,28 +10,39 @@ PostgreSQL 16, nginx in front with Let's Encrypt HTTPS.
 
 ## Layout
 
+Every customer runs the **official Odoo image**; their own copy of the Krioza
+modules lives in their folder (`customers/<name>/addons`, mounted read-only).
+No GitHub Actions, no code shared between customers. See docs/NEW-MERCHANT.md.
+
 | Path | What |
 |---|---|
-| `image/Dockerfile` | `odoo:20.0-<date>` (official image) + Krioza addons in `/opt/krioza/addons` |
 | `compose/postgres.yml` | shared PostgreSQL 16, not exposed outside Docker |
 | `templates/` | per-instance compose, `odoo.conf`, nginx site, nginx shared config |
 | `scripts/server-setup.sh` | one-time VPS setup: updates, admin user, firewall, fail2ban, swap, Docker, nginx, certbot |
-| `scripts/build-image.sh` | clone the themes + merchant-api repos, build `krioza-odoo:<tag>` |
-| `scripts/add-instance.sh` | new instance: DB role + database, config, container, HTTPS site |
+| `scripts/new-customer.sh` | new customer in one go: instance + their modules + theme applied |
+| `scripts/add-instance.sh` | the instance only: DB role + database, folder, container, HTTPS site |
+| `scripts/update-module.sh` | new version (or roll-back) of one module at one customer, with backup and auto roll-back |
+| `scripts/migrate-to-customers.sh` | one-time move of an old-layout instance (the demo) to its own folder |
 | `scripts/nginx-site.sh` | certificate + nginx site for an instance (after DNS points here) |
 | `scripts/odoo-run.sh` | install/upgrade modules or open an Odoo shell on one instance |
-| `scripts/update-instance.sh` | backup, switch to a new image, upgrade Krioza modules |
-| `scripts/backup.sh` | nightly pg_dump + filestore, 7 days local, optional copy to Cloudflare R2 |
-| `docs/SETUP.md` | first-time setup, step by step |
-| `docs/NEW-MERCHANT.md` | adding a merchant, updating, restoring |
+| `scripts/update-instance.sh` | switch an instance to a new Odoo image, upgrade Krioza modules |
+| `scripts/backup.sh` | database + files + code per instance, server settings; encrypted off-site copy |
+| `scripts/setup-offsite.sh`, `install-backup-cron.sh`, `backup-status.sh` | off-site bucket, nightly cron, status |
+| `scripts/restore.sh`, `restore-server.sh` | restore one instance / rebuild a whole new server from the bucket |
+| `scripts/remove-instance.sh` | remove an instance (final backup kept) |
+| `scripts/build-image.sh`, `image/Dockerfile` | old layout only (code baked in an image); `ODOO_TAG` there pins the official image for everyone |
+| `docs/SETUP.md`, `docs/NEW-MERCHANT.md`, `docs/BACKUPS.md` | step by step |
 
 ## On the server
 
 ```
-/opt/krioza-server/            this repo
-/srv/krioza/postgres.env       postgres superuser password (generated)
-/srv/krioza/instances/<name>/  instance.env, odoo.conf (secrets), compose.yml
-/srv/krioza/backups/<date>/    local backups
+/opt/krioza-server/                  this repo (copied from the laptop)
+/opt/krioza-src/{k-themes,k-api}     master copies of the modules
+/srv/krioza/postgres.env             postgres superuser password (root only)
+/srv/krioza/backup.env               off-site settings (root only)
+/srv/krioza/customers/<name>/        addons/ old-addons/ VERSIONS.md (krioza), odoo.conf backups/ (root)
+/srv/krioza/instances/<name>/        old layout (demo until migrated)
+/home/krioza/incoming/<name>/        uploads land here
 ```
 
 Ports: each instance gets `127.0.0.1:81x0` (HTTP) and `81x1` (websocket);

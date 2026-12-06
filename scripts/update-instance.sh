@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Move an instance to a new image and upgrade its Krioza modules.
-#   sudo scripts/update-instance.sh <name> krioza-odoo:<tag> [modules]
+#   sudo scripts/update-instance.sh <name> <image> [modules]
+# New layout (customers/<name>): only for a new official Odoo image
+# (odoo:20.0-<date>); code changes go through scripts/update-module.sh.
+# Old layout: a krioza-odoo:<tag> image from scripts/build-image.sh.
 #   modules default: every installed krioza_* / theme_krioza_* module
 # Takes a backup first. After a theme upgrade the themes must be re-applied
 # (see docs/NEW-MERCHANT.md, "after an update").

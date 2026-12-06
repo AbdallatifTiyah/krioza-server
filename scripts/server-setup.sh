@@ -109,7 +109,10 @@ printf '#!/bin/sh\nsystemctl reload nginx\n' > /etc/letsencrypt/renewal-hooks/de
 chmod +x /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
 
 echo "== data folders"
-install -d -m 700 /srv/krioza /srv/krioza/instances /srv/krioza/backups
+install -d -m 700 /srv/krioza/instances /srv/krioza/backups
+# 711: the login user may pass through to customers/<name>/addons, nothing else
+install -d -m 711 /srv/krioza && chmod 711 /srv/krioza
+install -d -m 755 /srv/krioza/customers
 if [[ ! -f /srv/krioza/postgres.env ]]; then
     umask 077
     printf 'POSTGRES_USER=krioza_admin\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > /srv/krioza/postgres.env
